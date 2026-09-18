@@ -17,9 +17,18 @@ export async function proxy(request: NextRequest) {
       },
     },
   });
-  await supabase.auth.getUser();
+  const { data: { user } } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
+  const passwordChangePath = pathname === "/reset-password" || pathname === "/api/auth/password";
+  if (user?.app_metadata?.must_change_password && !passwordChangePath) {
+    const resetUrl = request.nextUrl.clone();
+    resetUrl.pathname = "/reset-password";
+    resetUrl.search = "?temporary=1";
+    const resetResponse = NextResponse.redirect(resetUrl, 307);
+    response.cookies.getAll().forEach((cookie) => resetResponse.cookies.set(cookie));
+    return resetResponse;
+  }
   const maintenanceBypass = pathname === "/maintenance" || pathname === "/admin" || pathname.startsWith("/admin/") || pathname === "/sign-in" || pathname === "/forgot-password" || pathname === "/reset-password" || pathname.startsWith("/auth/");
   if (!maintenanceBypass) {
     const { data, error } = await supabase.from("site_settings").select("maintenance_enabled").eq("id", 1).maybeSingle();

@@ -43,8 +43,11 @@ export function AuthForm({ mode }: { mode: Mode }) {
     const displayName = String(formData.get("displayName") || "").trim();
     try {
       if (mode === "sign-in") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        if (data.user.app_metadata?.must_change_password) {
+          router.push("/reset-password?temporary=1"); router.refresh(); return;
+        }
         router.push(safeInternalPath(params.get("returnTo"), "/arena")); router.refresh(); return;
       }
       if (mode === "register") {
@@ -56,9 +59,15 @@ export function AuthForm({ mode }: { mode: Mode }) {
         const result = await requestEmail({ action: "forgot", email });
         setMessage(result.message || "If that account exists, a reset link has been requested."); return;
       }
-      const { error } = await supabase.auth.updateUser({ password });
-      if (error) throw error;
+      const updateResponse = await fetch("/api/auth/password", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (!updateResponse.ok) throw new Error("The password could not be updated.");
+      await supabase.auth.refreshSession();
       setMessage("Password updated. You can continue to the PodBound Field.");
+      router.push("/arena"); router.refresh();
     } catch (error) {
       setMessageType("error");
       if (mode === "sign-in") setMessage("The email or password was not accepted.");

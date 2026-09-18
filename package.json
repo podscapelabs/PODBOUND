@@ -13,6 +13,7 @@
     "test:my-lab": "node --experimental-strip-types scripts/check-my-lab-schema.ts",
     "test:auth-email": "node --experimental-strip-types scripts/check-auth-email-policy.ts",
     "test:auth-redirect": "node --experimental-strip-types scripts/check-auth-redirect-origin.ts",
+    "test:temporary-password": "node --experimental-strip-types scripts/check-temporary-password.ts",
     "test:redirects": "node --experimental-strip-types scripts/check-safe-redirects.ts"
   },
   "dependencies": {

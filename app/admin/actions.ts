@@ -3,7 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { generateTemporaryPassword } from "@/lib/temporary-password";
 import type { AccessMode, UserRole } from "@/lib/types";
+
+export type TemporaryPasswordState = {
+  status: "idle" | "success" | "error";
+  message: string;
+  password?: string;
+};
 
 async function audit(adminId: string, action: string, targetUserId: string | null, previousValue: unknown, newValue: unknown) {
   const admin = createAdminClient();
@@ -29,6 +36,37 @@ export async function changeRole(formData: FormData) {
   revalidatePath("/admin");
   revalidatePath("/admin/users");
   revalidatePath("/admin/system");
+}
+
+export async function issueTemporaryPassword(_state: TemporaryPasswordState, formData: FormData): Promise<TemporaryPasswordState> {
+  const { profile: actor } = await requireAdmin();
+  const targetId = String(formData.get("targetId") || "");
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId)) return { status: "error", message: "The account reference is invalid." };
+
+  const admin = createAdminClient();
+  const { data, error: lookupError } = await admin.auth.admin.getUserById(targetId);
+  if (lookupError || !data.user) return { status: "error", message: "The account could not be found." };
+
+  const password = generateTemporaryPassword();
+  const issuedAt = new Date().toISOString();
+  const appMetadata = {
+    ...data.user.app_metadata,
+    must_change_password: true,
+    temporary_password_issued_at: issuedAt,
+  };
+  const { error } = await admin.auth.admin.updateUserById(targetId, { password, app_metadata: appMetadata });
+  if (error) return { status: "error", message: "A temporary password could not be issued." };
+
+  await audit(actor.id, "temporary_password_issued", targetId, null, {
+    must_change_password: true,
+    issued_at: issuedAt,
+  });
+  revalidatePath("/admin/users");
+  return {
+    status: "success",
+    message: "Temporary password issued. Copy it now; it will not be shown again.",
+    password,
+  };
 }
 
 export async function updateArenaMode(formData: FormData) {
