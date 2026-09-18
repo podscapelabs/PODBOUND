@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { reserveAuthEmailAttempt } from "@/lib/auth-email";
 import { publicAuthError } from "@/lib/auth-email-policy";
+import { authRedirectOrigin } from "@/lib/auth-redirect-origin";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +50,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const origin = process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin;
+  const origin = authRedirectOrigin(request.nextUrl.origin);
   const supabase = await createClient();
   try {
     if (action === "register") {
